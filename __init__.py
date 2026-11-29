@@ -16,7 +16,7 @@ if 'bpy' in locals():
 
 import os
 import bpy
-from bpy.props import (BoolProperty, CollectionProperty, FloatProperty, IntProperty,
+from bpy.props import (BoolProperty, CollectionProperty, EnumProperty, FloatProperty, IntProperty,
                        PointerProperty, StringProperty)
 from bpy_extras.io_utils import ExportHelper, ImportHelper
 
@@ -110,6 +110,12 @@ class SC_OT_import_sca(bpy.types.Operator, ImportHelper):
 
     set_fps: BoolProperty(name='Set Scene to 30 FPS', default=True,
                           description='SupCom animations are timed for 30 frames per second')
+    root_mode: EnumProperty(
+        name='Root Bone', default='AUTO',
+        items=(('AUTO', 'Auto-detect', 'Detect whether the animation was made for a root bone at the model origin'),
+               ('NORMAL', 'Normal', 'Root and children follow the model\'s own bone positions'),
+               ('ORIGIN', 'Origin-relative', 'Root is a model-space delta; its children are relative to the origin')),
+        description='How the root bone of the animation relates to the model')
 
     @classmethod
     def poll(cls, context):
@@ -126,7 +132,7 @@ class SC_OT_import_sca(bpy.types.Operator, ImportHelper):
         done = 0
         for path in paths:
             try:
-                _action, skipped = sc_import.import_sca(context, arm_ob, path, self.set_fps)
+                _action, skipped = sc_import.import_sca(context, arm_ob, path, self.set_fps, self.root_mode)
                 done += 1
                 if skipped:
                     self.report({'WARNING'}, '%s: %d bone(s) not found in the armature (%s)' % (
@@ -183,6 +189,10 @@ class SC_OT_export_sca(bpy.types.Operator, ExportHelper):
     filter_glob: StringProperty(default='*.sca', options={'HIDDEN'})
     use_scene_range: BoolProperty(name='Use Scene Frame Range', default=False,
                                   description='Export the scene range instead of the range of the action')
+    origin_relative_root: BoolProperty(
+        name='Origin-relative Root', default=False,
+        description='Write the root as a model-space delta with children relative to the origin '
+                    '(use for animations imported with that mode)')
 
     @classmethod
     def poll(cls, context):
@@ -204,7 +214,8 @@ class SC_OT_export_sca(bpy.types.Operator, ExportHelper):
         if context.object and context.object.mode != 'OBJECT':
             bpy.ops.object.mode_set(mode='OBJECT')
         try:
-            bones, frames = sc_export.export_sca(context, arm_ob, action, self.filepath, self.use_scene_range)
+            bones, frames = sc_export.export_sca(context, arm_ob, action, self.filepath, self.use_scene_range,
+                                              self.origin_relative_root)
         except Exception as exc:
             import traceback
             traceback.print_exc()

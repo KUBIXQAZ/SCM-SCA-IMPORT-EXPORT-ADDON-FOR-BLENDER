@@ -228,7 +228,7 @@ def export_scm(context, arm_ob, filepath, report=None):
 # ---------------------------------------------------------------------------
 # SCA
 # ---------------------------------------------------------------------------
-def export_sca(context, arm_ob, action, filepath, use_scene_range=False):
+def export_sca(context, arm_ob, action, filepath, use_scene_range=False, origin_relative_root=False):
     scene = context.scene
     arm = arm_ob.data
     bones = ordered_bones(arm)
@@ -263,7 +263,12 @@ def export_sca(context, arm_ob, action, filepath, use_scene_range=False):
             frame_bones = []
             for i, b in enumerate(bones):
                 pb = arm_ob.pose.bones[b.name]
-                local = sc_math.basis_to_sc_local(rest_rels[i], is_root[i], pb.matrix_basis)
+                if origin_relative_root and is_root[i]:
+                    local = sc_math.origin_root_basis_inverse(b.matrix_local, pb.matrix_basis)
+                elif origin_relative_root and b.parent.parent is None:
+                    local = sc_math.origin_child_basis_inverse(b.matrix_local, pb.matrix_basis)
+                else:
+                    local = sc_math.basis_to_sc_local(rest_rels[i], is_root[i], pb.matrix_basis)
                 loc, rot, _scale = local.decompose()
                 rot = sc_math.continuous(rot.normalized(), prev[i])
                 prev[i] = rot

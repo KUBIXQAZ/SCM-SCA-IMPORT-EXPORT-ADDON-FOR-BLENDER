@@ -63,6 +63,29 @@ def _fill_fcurve(fc, flat_co):
 # ---------------------------------------------------------------------------
 # SCA
 # ---------------------------------------------------------------------------
+def _detect_origin_relative(sca, bones, root_mode):
+    if root_mode == 'NORMAL':
+        return False
+    if root_mode == 'ORIGIN':
+        return True
+    roots = [b for b in bones if b.parent is None]
+    if len(roots) != 1 or not sca.frames:
+        return False
+    root = roots[0]
+    root_world = sc_math.RX90_INV @ root.matrix_local      # SupCom model space
+    children = []
+    for child in root.children:
+        for idx, sca_name in enumerate(sca.bone_names):
+            if sca_name.strip().casefold() == child.name.strip().casefold():
+                rel = sc_math.rest_relative(child.matrix_local, root.matrix_local)
+                world = sc_math.RX90_INV @ child.matrix_local
+                children.append((tuple(sca.frames[0][2][idx][0]),
+                                 tuple(rel.to_translation()),
+                                 tuple(world.to_translation())))
+                break
+    return sc_math.looks_origin_relative(tuple(root_world.to_translation()), children)
+
+
 def _match_bone_name(sca_name, bones):
     if sca_name in bones:
         return sca_name
@@ -87,7 +110,7 @@ def find_target_armature(context):
     return armatures[0] if len(armatures) == 1 else None
 
 
-def import_sca(context, arm_ob, filepath, set_fps=True):
+def import_sca(context, arm_ob, filepath, set_fps=True, root_mode='AUTO'):
     """Creates an Action from an .sca file for `arm_ob`. Returns (action, skipped_bone_names)."""
     sca = read_sca(filepath)
     if not sca.frames:
@@ -97,8 +120,10 @@ def import_sca(context, arm_ob, filepath, set_fps=True):
     bones = arm.bones
 
     # Precompute everything that does not depend on the frame
-    tracks = []     # (sca_bone_index, bone_name, rest_rel, is_root)
+    tracks = []     # (sca_bone_index, bone_name, rest_rel, kind, m_local)
     skipped = []
+    origin_relative = _detect_origin_relative(sca, bones, root_mode)
+
     for idx, sca_name in enumerate(sca.bone_names):
         name = _match_bone_name(sca_name, bones)
         if name is None:
@@ -107,7 +132,13 @@ def import_sca(context, arm_ob, filepath, set_fps=True):
         bone = bones[name]
         rest_rel = sc_math.rest_relative(
             bone.matrix_local, bone.parent.matrix_local if bone.parent else None)
-        tracks.append((idx, name, rest_rel, bone.parent is None))
+        if bone.parent is None:
+            kind = 'ROOT_O' if origin_relative else 'ROOT'
+        elif origin_relative and bone.parent.parent is None:
+            kind = 'CHILD_O'
+        else:
+            kind = 'NORMAL'
+        tracks.append((idx, name, rest_rel, kind, bone.matrix_local.copy()))
 
     # Frame numbers (SupCom stores seconds)
     frame_numbers, frame_src = [], []
@@ -123,7 +154,7 @@ def import_sca(context, arm_ob, filepath, set_fps=True):
     name = os.path.splitext(os.path.basename(filepath))[0]
     writer = ActionWriter(arm_ob, name)
 
-    for idx, bone_name, rest_rel, is_root in tracks:
+    for idx, bone_name, rest_rel, kind, m_local in tracks:
         loc_path = 'pose.bones["%s"].location' % bone_name
         rot_path = 'pose.bones["%s"].rotation_quaternion' % bone_name
         curves = [writer.fcurve(loc_path, i, bone_name) for i in range(3)]
@@ -133,7 +164,13 @@ def import_sca(context, arm_ob, filepath, set_fps=True):
 
         for number, fi in zip(frame_numbers, frame_src):
             pos, rot = sca.frames[fi][2][idx]
-            basis = sc_math.sc_local_to_basis(rest_rel, is_root, sc_math.local_matrix(pos, rot))
+            local = sc_math.local_matrix(pos, rot)
+            if kind == 'ROOT_O':
+                basis = sc_math.origin_root_basis(m_local, local)
+            elif kind == 'CHILD_O':
+                basis = sc_math.origin_child_basis(m_local, local)
+            else:
+                basis = sc_math.sc_local_to_basis(rest_rel, kind == 'ROOT', local)
             loc, q, _scale = basis.decompose()
             q = sc_math.continuous(q, prev_q)
             prev_q = q

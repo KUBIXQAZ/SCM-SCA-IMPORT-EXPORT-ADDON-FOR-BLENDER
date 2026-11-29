@@ -77,3 +77,52 @@ def continuous(q, previous):
         q = q.copy()
         q.negate()
     return q
+
+
+# ---------------------------------------------------------------------------
+# Origin-relative root
+# ---------------------------------------------------------------------------
+# Some animations (e.g. URL0106) were authored while the root bone sat at the
+# model origin, and the root bone of the .scm was moved afterwards. In those
+# files the root's SCA transform is a model-space delta (identity = rest pose)
+# and the root's children are stored relative to the model origin, not to the
+# root's rest position. With D = RX90 @ L_root @ RX90^-1 (the delta in Blender
+# space) this means:
+#
+#     root:           pose = D @ m_root
+#     root children:  pose = D @ RX90 @ L_child
+#
+# For a root that rests at the origin these formulas are identical to the
+# normal ones above.
+
+def origin_root_basis(m_root, local_root):
+    delta = RX90 @ local_root @ RX90_INV
+    return m_root.inverted_safe() @ delta @ m_root
+
+
+def origin_root_basis_inverse(m_root, basis):
+    delta = m_root @ basis @ m_root.inverted_safe()
+    return RX90_INV @ delta @ RX90
+
+
+def origin_child_basis(m_child, local_child):
+    return m_child.inverted_safe() @ RX90 @ local_child
+
+
+def origin_child_basis_inverse(m_child, basis):
+    return RX90_INV @ m_child @ basis
+
+
+def looks_origin_relative(root_rest_pos, children):
+    """children: list of (sca_position_frame0, scm_rest_local_pos, scm_rest_world_pos).
+
+    True when the root is not at the origin and the root's children are stored
+    closer to their model-space (world) rest positions than to their
+    parent-relative rest positions."""
+    if math.sqrt(sum(c * c for c in root_rest_pos)) < 0.5 or not children:
+        return False
+    to_local = to_world = 0.0
+    for sca_pos, local_pos, world_pos in children:
+        to_local += math.dist(sca_pos, local_pos)
+        to_world += math.dist(sca_pos, world_pos)
+    return to_world < to_local
