@@ -2,6 +2,9 @@
 
 Addon for blender to import/export SCM/SCA files from Supreme Commander. **THIS ADD-ON IS VIBE CODED.**
 
+## NOTICE
+This add-on was made and tested for blender 5.3 
+
 ## Installation
 
 1. Download the addon as zip
