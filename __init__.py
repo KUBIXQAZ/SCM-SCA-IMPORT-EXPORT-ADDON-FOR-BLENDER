@@ -247,6 +247,30 @@ class SC_OT_anim_remove(bpy.types.Operator):
         return {'FINISHED'}
 
 
+class SC_OT_real_scale(bpy.types.Operator):
+    """Scale the armature (and its meshes) by the blueprint's UniformScale"""
+    bl_idname = 'sc.real_scale'
+    bl_label = 'Scale to Real Size'
+    bl_options = {'UNDO'}
+
+    reset: BoolProperty(default=False, options={'HIDDEN'})
+
+    @classmethod
+    def poll(cls, context):
+        return context.object is not None and context.object.type == 'ARMATURE'
+
+    def execute(self, context):
+        ob = context.object
+        factor = 1.0 if self.reset else ob.sc_uniform_scale
+        if factor <= 0.0:
+            self.report({'ERROR'}, 'Set a valid UniformScale first')
+            return {'CANCELLED'}
+        # Scaling the object (not the data) keeps exports unchanged: the exporter
+        # works in armature space, so this scale cancels out.
+        ob.scale = (factor, factor, factor)
+        return {'FINISHED'}
+
+
 class SC_OT_anim_rest(bpy.types.Operator):
     """Show the rest pose (deselect the active animation)"""
     bl_idname = 'sc.anim_rest'
@@ -271,6 +295,13 @@ class SC_PT_animations(bpy.types.Panel):
     def draw(self, context):
         ob = context.object
         layout = self.layout
+
+        box = layout.box()
+        box.prop(ob, 'sc_uniform_scale', text='UniformScale')
+        row = box.row(align=True)
+        row.operator('sc.real_scale', icon='FULLSCREEN_ENTER')
+        row.operator('sc.real_scale', text='Reset', icon='LOOP_BACK').reset = True
+
         layout.operator('sc.import_sca', icon='IMPORT')
 
         row = layout.row()
@@ -309,6 +340,7 @@ classes = (
     SC_OT_export_scm,
     SC_OT_export_sca,
     SC_OT_anim_remove,
+    SC_OT_real_scale,
     SC_OT_anim_rest,
     SC_PT_animations,
 )
@@ -319,6 +351,9 @@ def register():
         bpy.utils.register_class(cls)
     bpy.types.Object.sc_animations = CollectionProperty(type=SCAnimation)
     bpy.types.Object.sc_animations_index = IntProperty(default=-1, update=_anim_index_update)
+    bpy.types.Object.sc_uniform_scale = FloatProperty(
+        name='UniformScale', default=1.0, min=0.0001, soft_max=10.0, precision=4,
+        description='Display.UniformScale from the unit blueprint (read on import when a _unit.bp is next to the model)')
     bpy.types.TOPBAR_MT_file_import.append(_menu_import)
     bpy.types.TOPBAR_MT_file_export.append(_menu_export)
 
@@ -326,6 +361,7 @@ def register():
 def unregister():
     bpy.types.TOPBAR_MT_file_import.remove(_menu_import)
     bpy.types.TOPBAR_MT_file_export.remove(_menu_export)
+    del bpy.types.Object.sc_uniform_scale
     del bpy.types.Object.sc_animations_index
     del bpy.types.Object.sc_animations
     for cls in reversed(classes):

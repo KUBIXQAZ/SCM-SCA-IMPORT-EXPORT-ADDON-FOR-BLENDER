@@ -17,3 +17,4 @@ This add-on was made and tested for blender 5.3
 * Export SCM/SCA files `File -> Export`
 * Supreme Commander section in `Object Data Properties` tab, Import SCA, Export SCA/SCM
 * If the file is being imported from the same directory as the blueprint and texture files, this addon will automatically set up material nodes 
+* `Scale to Real Size` function for scalling the model to in game size, in `Object Data Properties` tab

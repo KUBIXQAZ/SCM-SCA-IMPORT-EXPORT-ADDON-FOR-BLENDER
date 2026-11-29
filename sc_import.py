@@ -8,7 +8,7 @@ import bpy
 from mathutils import Matrix, Quaternion, Vector
 
 from . import sc_math
-from .sc_io import read_scm, read_sca, read_bp, find_file_ci
+from .sc_io import read_scm, read_sca, read_bp, find_file_ci, bp_get
 from .sc_mat import generate_bl_material
 
 SC_FPS = 30
@@ -329,6 +329,10 @@ def scm(context, filepath, generate_materials=True, bone_length=0.1, weld=True):
         bp = read_bp(bp_path)
 
     arm_ob, bone_names = build_armature(context, model, sc_id, bone_length)
+
+    uniform_scale = bp_get(bp_get(bp, 'Display'), 'UniformScale')
+    if isinstance(uniform_scale, (int, float)) and not isinstance(uniform_scale, bool) and uniform_scale > 0:
+        arm_ob.sc_uniform_scale = float(uniform_scale)
 
     me, bone_of = build_mesh(model, bone_names, sc_id + '_mesh', weld)
     mesh_ob = bpy.data.objects.new(sc_id + '_mesh', me)
